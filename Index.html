@@ -1,0 +1,125 @@
+<!DOCTYPE html><html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FG Quality & Traceability</title>
+<script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#0f172a;color:white;margin:0}
+.container{max-width:520px;margin:auto;padding:12px}
+#reader{width:100%;border-radius:14px;overflow:hidden}
+.card{margin-top:12px;padding:16px;border-radius:14px;font-size:17px}
+.good{background:#065f46}
+.bad{background:#7f1d1d}
+.title{font-size:22px;font-weight:bold;margin-bottom:8px}
+.controls{position:fixed;bottom:10px;left:0;right:0;text-align:center}
+button{padding:12px 16px;margin:4px;border-radius:10px;border:none;font-size:15px}
+input{padding:10px;width:90%;border-radius:10px;border:none;margin:6px 0}
+table{width:100%;background:white;color:black;border-radius:12px;margin-top:14px;font-size:13px}
+th,td{padding:6px;text-align:center}
+</style>
+</head>
+<body>
+<div class="container">
+<h2>FG Quality & Traceability</h2>
+<div id="reader"></div>
+<div id="result"></div><input id="manual" placeholder="Ketik manual kode barcode" />
+<button onclick="manualSubmit()">Submit</button><table id="history">
+<thead><tr><th>Waktu</th><th>Barcode</th><th>Status</th></tr></thead>
+<tbody></tbody>
+</table>
+<button onclick="downloadCSV()">Download Excel</button>
+</div><div class="controls">
+<button onclick="startCamera()">Scan Kamera</button>
+<button onclick="document.getElementById('fileInput').click()">Scan dari File</button>
+<input type="file" id="fileInput" accept="image/*" style="display:none">
+</div><script>
+const yearMap={A:2022,B:2023,C:2024,D:2025,E:2026,F:2027,G:2028,H:2029,J:2030,K:2031,L:2032};
+const monthMap={A:0,B:1,C:2,D:3,E:4,F:5,G:6,H:7,J:8,K:9,L:10,M:11};
+const areaMap={J:"NCR",X:"PM10"};
+let scanner;
+
+function calcAge(y,m){
+let now=new Date();
+let prod=new Date(y,m,1);
+let diff=Math.floor((now-prod)/(1000*60*60*24));
+let months=Math.floor(diff/30);
+let days=diff%30;
+if(months===0)return days+" hari";
+return months+" bulan "+days+" hari";
+}
+
+function process(code){
+let prefix=code.substring(0,3).toUpperCase();
+let y=yearMap[prefix[0]]||2025;
+let m=monthMap[prefix[1]]||0;
+let area=areaMap[prefix[2]]||"-";
+let umur=calcAge(y,m);
+let now=new Date();
+let prod=new Date(y,m,1);
+let yearDiff=(now-prod)/(1000*60*60*24*365);
+let status=yearDiff<1?"Dapat dikirim":"EXPIRED";
+let cls=yearDiff<1?"good":"bad";
+
+let card=`<div class='card ${cls}'>
+<div class='title'>${status}</div>
+Kode : ${code}<br>
+Tahun : ${y}<br>
+Bulan : ${Object.keys(monthMap).find(k=>monthMap[k]===m)}<br>
+Area : ${area}<br>
+Umur : ${umur}</div>`;
+
+document.getElementById('result').innerHTML=card;
+saveHistory(code,status);
+}
+
+function saveHistory(code,status){
+let data=JSON.parse(localStorage.getItem('history')||'[]');
+data.unshift({time:new Date().toLocaleString(),code,status});
+localStorage.setItem('history',JSON.stringify(data));
+renderHistory();
+}
+
+function renderHistory(){
+let data=JSON.parse(localStorage.getItem('history')||'[]');
+let html='';
+data.forEach(r=>{html+=`<tr><td>${r.time}</td><td>${r.code}</td><td>${r.status}</td></tr>`});
+document.querySelector('#history tbody').innerHTML=html;
+}
+
+function downloadCSV(){
+let data=JSON.parse(localStorage.getItem('history')||'[]');
+let csv='Waktu,Barcode,Status
+';
+data.forEach(r=>csv+=`${r.time},${r.code},${r.status}
+`);
+let blob=new Blob([csv]);
+let a=document.createElement('a');
+a.href=URL.createObjectURL(blob);
+a.download='history_scan.csv';
+a.click();
+}
+
+function startCamera(){
+if(scanner)scanner.stop();
+scanner=new Html5Qrcode("reader");
+Html5Qrcode.getCameras().then(devices=>{
+scanner.start(devices[0].id,{fps:10,qrbox:250},txt=>process(txt));
+});
+}
+
+document.getElementById('fileInput').addEventListener('change',async e=>{
+const file=e.target.files[0];
+if(!file)return;
+const qr=new Html5Qrcode("reader");
+try{let txt=await qr.scanFile(file,true);process(txt);}catch{alert('Barcode tidak terbaca');}
+});
+
+function manualSubmit(){
+let code=document.getElementById('manual').value.trim();
+if(code)process(code);
+}
+
+renderHistory();
+</script></body>
+</html>
